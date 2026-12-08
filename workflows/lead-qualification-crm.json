@@ -1,0 +1,477 @@
+{
+  "name": "AI Lead Qualification & CRM Router (Gemini)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-intake",
+        "options": {}
+      },
+      "id": "edc254d4-7948-458f-af17-398ee34e2d97",
+      "name": "Inbound Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -528,
+        -32
+      ],
+      "webhookId": "393afc93-635f-492a-bb4c-83cceacbc72a"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze and qualify this inbound sales lead for an AI Automation & Backend Engineering agency.\n\nLead Details:\n- Name: {{ $json.body.name }}\n- Email: {{ $json.body.email }}\n- Company: {{ $json.body.company }}\n- Message: {{ $json.body.message }}\n\nInstructions:\n1. Score the lead from 1 to 10 based on urgency, budget/volume signals, and clear business problem.\n2. Assign tier: \"hot\" (8-10), \"warm\" (5-7), or \"cold\" (1-4).\n3. Write a crisp 1-sentence executive summary.\n4. Draft a personalized, natural 3-sentence follow-up email.",
+        "hasOutputParser": true
+      },
+      "id": "d5ea8273-dbcd-4686-9a4c-ec4043c5cc06",
+      "name": "Gemini Lead Qualifier",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        -256,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "093b2914-f116-44b3-bbf3-c9355612391e",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -304,
+        192
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "PduLDldeRCO6oJGy",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"lead_score\": 9,\n  \"tier\": \"hot\",\n  \"summary\": \"Operations lead seeking automated qualification and CRM routing for 40+ daily leads this month.\",\n  \"follow_up_email\": \"Hi Sara, thanks for reaching out about automating your 40 daily inbound leads. We build custom AI intake pipelines that score and route leads into your CRM in seconds. Are you free for a quick 15-minute walkthrough tomorrow?\"\n}"
+      },
+      "id": "f271879d-7287-4605-ada8-2adf8aeff5f1",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        -128,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "col-1",
+              "name": "timestamp",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "col-2",
+              "name": "lead_name",
+              "value": "={{ $('Inbound Lead Webhook').item.json.body.name }}",
+              "type": "string"
+            },
+            {
+              "id": "col-3",
+              "name": "email",
+              "value": "={{ $('Inbound Lead Webhook').item.json.body.email }}",
+              "type": "string"
+            },
+            {
+              "id": "col-4",
+              "name": "company",
+              "value": "={{ $('Inbound Lead Webhook').item.json.body.company }}",
+              "type": "string"
+            },
+            {
+              "id": "col-5",
+              "name": "lead_score",
+              "value": "={{ $json.output.lead_score }}",
+              "type": "number"
+            },
+            {
+              "id": "col-6",
+              "name": "tier",
+              "value": "={{ $json.output.tier }}",
+              "type": "string"
+            },
+            {
+              "id": "col-7",
+              "name": "summary",
+              "value": "={{ $json.output.summary }}",
+              "type": "string"
+            },
+            {
+              "id": "col-8",
+              "name": "draft_reply",
+              "value": "={{ $json.output.follow_up_email }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1c8a420-5d28-48ca-8725-854a9332b3c8",
+      "name": "Format CRM Record",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        80,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "hot-lead-check",
+              "leftValue": "={{ $json.lead_score }}",
+              "rightValue": 7,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "18ed3097-cf24-4a63-bb36-4e50c910bfa6",
+      "name": "Is Hot Lead? (Score >= 7)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        544,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "alert-1",
+              "name": "channel",
+              "value": "#sales-hot-leads",
+              "type": "string"
+            },
+            {
+              "id": "alert-2",
+              "name": "alert_message",
+              "value": "=🔥 HOT LEAD ({{ $json.lead_score }}/10) — {{ $json.lead_name }} at {{ $json.company }}: {{ $json.summary }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c4c23363-89d6-4bb0-ab79-3d0c819557fc",
+      "name": "Priority Sales Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        800,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "nurture-1",
+              "name": "queue",
+              "value": "standard-nurture-sequence",
+              "type": "string"
+            },
+            {
+              "id": "nurture-2",
+              "name": "status",
+              "value": "Logged to CRM for automated drip",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "83590f80-2e1a-41ae-b7c5-a7544dd75cdd",
+      "name": "Nurture Sequence Queue",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        800,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/10G2Ht7m6nYhPCIpwRy-frrStVh4oHVlLgCWV_qjRZhQ/edit?usp=sharing",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/10G2Ht7m6nYhPCIpwRy-frrStVh4oHVlLgCWV_qjRZhQ/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "lead_name",
+              "displayName": "lead_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "lead_score",
+              "displayName": "lead_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "draft_reply",
+              "displayName": "draft_reply",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        304,
+        -32
+      ],
+      "id": "4e154386-8315-48ae-95d7-e4ff8fc17a3d",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "hGZZNynMKKk0d8GB",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://discord.com/api/webhooks/1579736440391213172/Lo_yAOGh0FtJPjaH2gcWjm46cxZX4Jfz2Jkfv7mXbq7JelpVpxS_u8apFp48Z49_F-l3",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  content: $('Priority Sales Alert').item.json.alert_message + \"\\n**Draft Reply:** \" + $('Format CRM Record').item.json.draft_reply\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        915.0650675847928,
+        -128
+      ],
+      "id": "1a6f8b27-996c-4334-9e9e-6805d44a6abc",
+      "name": "HTTP Request"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Inbound Lead Webhook": {
+      "main": [
+        [
+          {
+            "node": "Gemini Lead Qualifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Gemini Lead Qualifier",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Gemini Lead Qualifier",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Lead Qualifier": {
+      "main": [
+        [
+          {
+            "node": "Format CRM Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format CRM Record": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Hot Lead? (Score >= 7)": {
+      "main": [
+        [
+          {
+            "node": "Priority Sales Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nurture Sequence Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Is Hot Lead? (Score >= 7)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Priority Sales Alert": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "0e1936f2-6a12-4a3a-935e-6da38f6c5f9c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "99b2069c27dabbf8b1f332d9ea4565fcda10ff9375bc56658f9a22afefd00795"
+  },
+  "nodeGroups": [],
+  "id": "nk4WN9H6DmudShlz",
+  "tags": []
+}
